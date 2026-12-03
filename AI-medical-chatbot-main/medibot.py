@@ -38,8 +38,10 @@ Question:
 logger = logging.getLogger(__name__)
 
 DEPRECATED_GROQ_MODELS = {
-    "llama3-8b-8192": "llama-3.1-8b-instant",
-    "llama3-70b-8192": "llama-3.3-70b-versatile",
+    "llama3-8b-8192": "openai/gpt-oss-20b",
+    "llama3-70b-8192": "openai/gpt-oss-120b",
+    "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+    "llama-3.3-70b-versatile": "openai/gpt-oss-120b",
 }
 
 
@@ -137,16 +139,25 @@ def get_config_value(key, default=""):
     value = os.environ.get(key)
     if value:
         return value
+
+    secrets_paths = {
+        os.path.join(BASE_DIR, ".streamlit", "secrets.toml"),
+        os.path.join(os.getcwd(), ".streamlit", "secrets.toml"),
+        os.path.join(os.path.expanduser("~"), ".streamlit", "secrets.toml"),
+    }
+    if not any(os.path.isfile(path) for path in secrets_paths):
+        return default
+
     try:
         return st.secrets.get(key, default)
-    except Exception:
+    except FileNotFoundError:
         return default
 
 
 def resolve_groq_model_name(raw_model_name):
     normalized = (raw_model_name or "").strip()
     if not normalized:
-        return "llama-3.1-8b-instant"
+        return "openai/gpt-oss-20b"
     return DEPRECATED_GROQ_MODELS.get(normalized, normalized)
 
 
@@ -330,7 +341,7 @@ def main():
         hero_image_path = next((p for p in candidate_paths if os.path.exists(p)), None)
 
         if hero_image_path:
-            st.image(hero_image_path, use_container_width=True)
+            st.image(hero_image_path, use_column_width=True)
         st.markdown("</div>", unsafe_allow_html=True)
     st.markdown("<div class='hero-image-gap-bottom'></div>", unsafe_allow_html=True)
 
@@ -387,7 +398,7 @@ def main():
                 st.session_state.messages.append({'role':'assistant', 'content': result})
                 return
 
-            GROQ_MODEL_NAME = resolve_groq_model_name(get_config_value("GROQ_MODEL_NAME", "llama-3.1-8b-instant"))
+            GROQ_MODEL_NAME = resolve_groq_model_name(get_config_value("GROQ_MODEL_NAME", "openai/gpt-oss-20b"))
             llm = ChatGroq(
                 model=GROQ_MODEL_NAME,
                 temperature=0.5,

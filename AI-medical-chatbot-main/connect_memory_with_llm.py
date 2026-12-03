@@ -34,7 +34,7 @@ def main():
         raise RuntimeError("GROQ_API_KEY is not set. Add it in your environment or .env file.")
 
     llm = ChatGroq(
-        model="llama-3.1-8b-instant",
+        model=os.environ.get("GROQ_MODEL_NAME", "openai/gpt-oss-20b"),
         temperature=0.5,
         max_tokens=512,
         api_key=groq_api_key,
