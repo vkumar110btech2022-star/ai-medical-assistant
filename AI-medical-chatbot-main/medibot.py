@@ -341,7 +341,7 @@ def main():
         hero_image_path = next((p for p in candidate_paths if os.path.exists(p)), None)
 
         if hero_image_path:
-            st.image(hero_image_path, use_column_width=True)
+            st.image(hero_image_path, use_container_width=True)
         st.markdown("</div>", unsafe_allow_html=True)
     st.markdown("<div class='hero-image-gap-bottom'></div>", unsafe_allow_html=True)
 
