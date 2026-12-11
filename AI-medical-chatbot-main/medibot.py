@@ -243,8 +243,7 @@ def inject_custom_css():
                 color: #e2e8f0;
             }
 
-            .user-bubble,
-            .assistant-bubble {
+            .user-bubble {
                 border-radius: 16px;
                 padding: 0.8rem 1rem;
                 line-height: 1.5;
@@ -258,10 +257,100 @@ def inject_custom_css():
                 border-color: rgba(191, 219, 254, 0.25);
             }
 
-            .assistant-bubble {
+            [class*="st-key-chat-response-"] {
                 background: rgba(15, 23, 42, 0.8);
                 color: #e2e8f0;
                 border-color: rgba(148, 163, 184, 0.25);
+                border-radius: 16px;
+                border-style: solid;
+                border-width: 1px;
+                padding: 0.8rem 1rem;
+                margin-bottom: 0.25rem;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] {
+                color: #e2e8f0;
+                line-height: 1.65;
+                overflow-x: auto;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] p {
+                margin: 0 0 0.85rem;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] > :last-child {
+                margin-bottom: 0;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h1,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h2,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h3,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h4,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h5,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] h6 {
+                color: #f8fafc;
+                margin: 1rem 0 0.55rem;
+                line-height: 1.35;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] ul,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] ol {
+                margin: 0.25rem 0 0.85rem;
+                padding-left: 1.5rem;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] li + li {
+                margin-top: 0.25rem;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] table {
+                border-collapse: collapse;
+                margin: 0.75rem 0;
+                width: 100%;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] th,
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] td {
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                padding: 0.45rem 0.6rem;
+                text-align: left;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] pre {
+                background: rgba(2, 6, 23, 0.65);
+                border: 1px solid rgba(148, 163, 184, 0.25);
+                border-radius: 10px;
+                padding: 0.8rem;
+                overflow-x: auto;
+            }
+
+            [class*="st-key-chat-response-"] [data-testid="stMarkdownContainer"] hr {
+                border-color: rgba(148, 163, 184, 0.35);
+            }
+
+            .source-indicator {
+                margin: 0.35rem 0 0.75rem;
+                padding: 0.45rem 0.7rem;
+                border-radius: 10px;
+                font-size: 0.82rem;
+            }
+
+            .source-rag {
+                color: #bbf7d0;
+                background: rgba(22, 101, 52, 0.22);
+                border: 1px solid rgba(74, 222, 128, 0.45);
+            }
+
+            .source-fallback {
+                color: #fed7aa;
+                background: rgba(154, 52, 18, 0.22);
+                border: 1px solid rgba(251, 146, 60, 0.45);
+            }
+
+            .source-unavailable {
+                color: #cbd5e1;
+                background: rgba(71, 85, 105, 0.2);
+                border: 1px solid rgba(148, 163, 184, 0.3);
             }
 
             .stButton > button {
@@ -292,13 +381,74 @@ def inject_custom_css():
     )
 
 
-def render_chat_bubble(role, content):
-    bubble_class = "user-bubble" if role == "user" else "assistant-bubble"
-    safe_content = html.escape(content).replace("\n", "<br>")
-    st.chat_message(role).markdown(
-        f"<div class='{bubble_class}'>{safe_content}</div>",
-        unsafe_allow_html=True,
-    )
+def get_document_source_details(documents):
+    details = []
+    for document in documents or []:
+        metadata = getattr(document, "metadata", {})
+        if not isinstance(metadata, dict):
+            continue
+
+        source = metadata.get("source")
+        document_name = None
+        if isinstance(source, str) and source.strip():
+            document_name = source.replace("\\", "/").rsplit("/", 1)[-1]
+
+        page = metadata.get("page")
+        page_label = f"Page {page + 1}" if isinstance(page, int) and not isinstance(page, bool) and page >= 0 else None
+        detail = " - ".join(part for part in (document_name, page_label) if part)
+        if detail and detail not in details:
+            details.append(detail)
+    return details
+
+
+def render_chat_bubble(role, content, source=None, bubble_key=None):
+    chat_message = st.chat_message(role)
+    if role == "user":
+        safe_content = html.escape(content).replace("\n", "<br>")
+        chat_message.markdown(
+            f"<div class='user-bubble'>{safe_content}</div>",
+            unsafe_allow_html=True,
+        )
+        return
+
+    with chat_message:
+        with st.container(key=bubble_key):
+            st.markdown(content)
+
+    source_type = source.get("type") if isinstance(source, dict) else None
+    if source_type == "rag":
+        details = source.get("documents", [])
+        detail_text = ""
+        if isinstance(details, list) and details:
+            safe_details = ", ".join(html.escape(str(detail)) for detail in details)
+            detail_text = f"<div>Documents: {safe_details}</div>"
+        indicator = (
+            "<div class='source-indicator source-rag'>"
+            "<strong>Source: Medical Knowledge Base (RAG)</strong>"
+            f"{detail_text}</div>"
+        )
+    elif source_type == "fallback":
+        indicator = (
+            "<div class='source-indicator source-fallback'>"
+            "<strong>Source: LLM General Knowledge (Fallback)</strong>"
+            "<div>Warning: This answer is not verified against the medical knowledge base.</div>"
+            "</div>"
+        )
+    elif source_type == "unavailable":
+        indicator = (
+            "<div class='source-indicator source-unavailable'>"
+            "<strong>Source: Not available</strong>"
+            "<div>No answer was generated from the medical knowledge base or LLM.</div>"
+            "</div>"
+        )
+    else:
+        indicator = (
+            "<div class='source-indicator source-unavailable'>"
+            "<strong>Source: Unavailable</strong>"
+            "<div>Source details were not recorded for this response.</div>"
+            "</div>"
+        )
+    chat_message.markdown(indicator, unsafe_allow_html=True)
 
 
 def main():
@@ -373,8 +523,9 @@ def main():
             unsafe_allow_html=True,
         )
 
-    for message in st.session_state.messages:
-        render_chat_bubble(message['role'], message['content'])
+    for message_index, message in enumerate(st.session_state.messages):
+        bubble_key = f"chat-response-{message_index}" if message['role'] == 'assistant' else None
+        render_chat_bubble(message['role'], message['content'], message.get('source'), bubble_key)
 
     prompt = st.chat_input("Ask anything about health, symptoms, or wellness...")
     if not prompt and selected_prompt:
@@ -389,13 +540,15 @@ def main():
     if prompt:
         render_chat_bubble('user', prompt)
         st.session_state.messages.append({'role':'user', 'content': prompt})
+        response_bubble_key = f"chat-response-{len(st.session_state.messages)}"
                 
         try: 
             GROQ_API_KEY = get_config_value("GROQ_API_KEY", "")
             if not GROQ_API_KEY:
                 result = "Groq API key is not configured. Add GROQ_API_KEY in Streamlit Secrets."
-                render_chat_bubble('assistant', result)
-                st.session_state.messages.append({'role':'assistant', 'content': result})
+                source = {"type": "unavailable"}
+                render_chat_bubble('assistant', result, source, response_bubble_key)
+                st.session_state.messages.append({'role':'assistant', 'content': result, 'source': source})
                 return
 
             GROQ_MODEL_NAME = resolve_groq_model_name(get_config_value("GROQ_MODEL_NAME", "openai/gpt-oss-20b"))
@@ -406,10 +559,12 @@ def main():
                 api_key=GROQ_API_KEY,
             )
 
+            source = {"type": "unavailable"}
             with st.spinner("Thinking... 🤔"):
                 if is_general_chat_query(prompt):
                     direct = llm.invoke(prompt)
                     result = getattr(direct, "content", str(direct)).strip()
+                    source = {"type": "fallback"}
                 else:
                     vectorstore=get_vectorstore()
                     if vectorstore is None:
@@ -430,16 +585,23 @@ def main():
                         if needs_fallback(result, retrieved_context):
                             fallback = llm.invoke(prompt)
                             result = getattr(fallback, "content", str(fallback)).strip()
+                            source = {"type": "fallback"}
+                        else:
+                            source = {
+                                "type": "rag",
+                                "documents": get_document_source_details(retrieved_context),
+                            }
 
             result = clean_assistant_response(result)
-            render_chat_bubble('assistant', result)
-            st.session_state.messages.append({'role':'assistant', 'content': result})
+            render_chat_bubble('assistant', result, source, response_bubble_key)
+            st.session_state.messages.append({'role':'assistant', 'content': result, 'source': source})
 
         except Exception as e:
             logger.exception("Chat request failed")
             result = clean_assistant_response(build_user_friendly_error(e))
-            render_chat_bubble('assistant', result)
-            st.session_state.messages.append({'role':'assistant', 'content': result})
+            source = {"type": "unavailable"}
+            render_chat_bubble('assistant', result, source, response_bubble_key)
+            st.session_state.messages.append({'role':'assistant', 'content': result, 'source': source})
 
 if __name__ == "__main__":
     main() 
